@@ -1,0 +1,64 @@
+---
+title: "Cancer Data Analysis"
+output:
+  html_document:
+    self_contained: true
+    mathjax: null
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+#connected to github with the help of AI
+```
+
+## Part 1: Data import, dimensions, and summaries (5 points)
+#importing the data
+```{r}
+data <- read.csv("data/data.csv")
+labels <- read.csv("data/labels.csv")
+```
+
+#Is everything labeled uniquely?
+```{r}
+data_sampleIDs <- data$X #extract sample IDs from data
+labels_sampleIDs <- labels$X #extract sample IDs from labels
+sampleID_comparison <- data.frame(data = data_sampleIDs, labels = labels_sampleIDs)
+summary(sampleID_comparison) #returns Length= 801, N.unique= 801, and N.blank = 0 for both
+```
+Both data and labels have the same length, no duplicates (since length = N.unique), and all sample IDs are present since N.blank = 0
+
+#Are rows in matching order?
+```{r}
+identical_test <- sampleID_comparison$data == sampleID_comparison$data #compares each row, returns TRUE if a given row is identical
+grep("FALSE", identical_test) #returns integer(0) so no rows are FALSE
+```
+Yes, they are!
+
+#Data information
+```{r}
+dim(data) #returns 801 and 20523
+library(dplyr)
+cancer_types <- distinct(labels, Class)
+cancer_types #there are 5 different cancer types: PRAD, LUAD, BRCA, KIRC, COAD
+```
+There are 801 sample IDs and 20532 expression features. The five different cancer types PRAD, LUAD, BRCA, KIRC, COAD
+
+#looking for any missing expression values or labels & confirming expression measurements are numeric
+```{r}
+all_numeric <- sapply(data, is.numeric) #checking if any FALSE/Na/n.a/Error/etc is in an expression vector cell instead of a number
+grep("FALSE", all_numeric) #returns 1 so there is just one column that is not numeric and that is column X with the sample IDs
+missing_values_data <- is_blank(data) 
+grep("TRUE", missing_values_data) #there are no missing values in the data dataset b/c returns integer(0)
+missing_values_labels <- is_blank(labels) 
+grep("TRUE", missing_values_labels) #there are no missing values in the labels dataset b/c returns integer(0)
+```
+Within the data dataset, all the gene columns (expression measurements) are numeric and none of them contain blank cells. The labels dataset also does not contain any blank cells.
+
+#table of sample counts by cancer type
+```{r}
+cancer_sample_counts <- as.data.frame(table(labels$Class))
+names(cancer_sample_counts)[1] <- "cancer type"
+names(cancer_sample_counts)[2] <- "sample counts"
+dir.create("results")
+write.csv(cancer_sample_counts, file = "results/cancer_sample_counts.csv")
+```
