@@ -11,14 +11,15 @@ knitr::opts_chunk$set(echo = TRUE)
 #connected to github with the help of AI
 ```
 
-## Part 1: Data import, dimensions, and summaries (5 points)
-#importing the data
+# Part 1: Data import, dimensions, and summaries 
+
+## Importing the data
 ```{r}
 data <- read.csv("data/data.csv")
 labels <- read.csv("data/labels.csv")
 ```
 
-#Is everything labeled uniquely?
+## Is everything labeled uniquely?
 ```{r}
 data_sampleIDs <- data$X #extract sample IDs from data
 labels_sampleIDs <- labels$X #extract sample IDs from labels
@@ -27,14 +28,14 @@ summary(sampleID_comparison) #returns Length= 801, N.unique= 801, and N.blank = 
 ```
 Both data and labels have the same length, no duplicates (since length = N.unique), and all sample IDs are present since N.blank = 0
 
-#Are rows in matching order?
+## Are rows in matching order?
 ```{r}
 identical_test <- sampleID_comparison$data == sampleID_comparison$data #compares each row, returns TRUE if a given row is identical
 grep("FALSE", identical_test) #returns integer(0) so no rows are FALSE
 ```
 Yes, they are!
 
-#Data information
+## Data information
 ```{r}
 dim(data) #returns 801 and 20523
 library(dplyr)
@@ -43,10 +44,11 @@ cancer_types #there are 5 different cancer types: PRAD, LUAD, BRCA, KIRC, COAD
 ```
 There are 801 sample IDs and 20532 expression features. The five different cancer types PRAD, LUAD, BRCA, KIRC, COAD
 
-#looking for any missing expression values or labels & confirming expression measurements are numeric
+## Looking for any missing expression values or labels & confirming expression measurements are numeric
 ```{r}
 all_numeric <- sapply(data, is.numeric) #checking if any FALSE/Na/n.a/Error/etc is in an expression vector cell instead of a number
 grep("FALSE", all_numeric) #returns 1 so there is just one column that is not numeric and that is column X with the sample IDs
+library(xfun)
 missing_values_data <- is_blank(data) 
 grep("TRUE", missing_values_data) #there are no missing values in the data dataset b/c returns integer(0)
 missing_values_labels <- is_blank(labels) 
@@ -54,7 +56,7 @@ grep("TRUE", missing_values_labels) #there are no missing values in the labels d
 ```
 Within the data dataset, all the gene columns (expression measurements) are numeric and none of them contain blank cells. The labels dataset also does not contain any blank cells.
 
-#table of sample counts by cancer type
+## Table of sample counts by cancer type
 ```{r}
 cancer_sample_counts <- as.data.frame(table(labels$Class))
 names(cancer_sample_counts)[1] <- "cancer type"
@@ -62,3 +64,81 @@ names(cancer_sample_counts)[2] <- "sample counts"
 dir.create("results")
 write.csv(cancer_sample_counts, file = "results/cancer_sample_counts.csv")
 ```
+
+
+# Part 2: Visualizations with ggplot and PCA
+
+## 2.1 Scatter plot of two variable features
+```{r}
+library(ggplot2)
+gene_variance <- apply(data[,-1], 2, var) #finds variance in each column (got idea using AI; applying to all columns except for the sample ID column X, and looks for column variance)
+head(sort(gene_variance, decreasing = TRUE)) #genes 9176 (44.76%) and 9175 (36.36%) have the highest variance
+
+cancer_class <- labels$Class
+updated_data <- cbind(data, cancer_class)
+
+top_two_variable_genes <- ggplot(updated_data, aes(x = gene_9176, y = gene_9175, color = cancer_class)) + 
+  geom_point() + 
+  labs(title = "Highest Gene Variance", x = "Gene 9176 (highest variance)", y = "Gene 9175 (second highest variance)") + 
+  theme_minimal()
+dir.create("figures")
+ggsave(filename = "figures/top_two_variable_genes.pdf", plot = top_two_variable_genes, width = 12, height = 10, dpi = 300, units = "cm")
+
+top_two_variable_genes
+```
+
+Looking at the plot, PRAD forms a distinct cluster away from the other 4 cancer types. These four types show much less variance and have high overlap. 
+
+##2.2: Two-dimensional PCA plot
+```{r}
+top50_var <- head(sort(gene_variance, decreasing = TRUE), 50) #here, top50_var is "Named num" when I want a dataframe with the gene names as one column and the variance in another column
+
+top50_df <- data.frame(geneID = names(top50_var), variance = as.numeric(top50_var)) #used AI to help where the first column pulls the names from top50_var and the second pulls the numeric component of top50_var
+
+data_var <- data.frame(sampleID = data$X)
+for (i in top50_df$geneID) {
+  i <- data[[i]]
+  data_var <- cbind(data_var, i)
+}
+head(data_var) #worked, but all columns are named "i"
+
+colnames(data_var)[2:51] <- top50_df$geneID
+head(data_var) #fixes names
+
+#PCA analysis
+pca <- prcomp(data_var[,-1], center = TRUE, scale. = TRUE) #created PCA
+
+pca_df <- as.data.frame(pca$x)
+pca_df$cancerclass <- labels[rownames(pca_df), "Class"]
+var_exp <- 100 * pca$sdev^2 / sum(pca$sdev^2) 
+head(var_exp) # % variance
+
+#Plot PCA
+pca_cancer_types <- ggplot(pca_df, aes(PC1, PC2, color = cancerclass)) +
+  geom_point(size = 2, alpha = 0.8) +
+  labs(title = "PCA for Cancer Types",
+    x = sprintf("PC1 (%.1f%%)", var_exp[1]),
+    y = sprintf("PC2 (%.1f%%)", var_exp[2]),
+    color = "Cancer Type"
+  ) +
+  theme_minimal()
+ggsave(filename = "figures/pca_cancer_types.pdf", plot = pca_cancer_types, width = 12, height = 10, dpi = 300, units = "cm")
+
+pca_cancer_types
+```
+
+PC1 and 2 capture the largest two variances within the top 50 most variable genes from the data dataset. PC1 is the highest variance while PC2 is the second highest. PRAD appears most separated out of the 5 cancer types, with hich PC2 and low PC1. BRCA and KIRC are also mostly separate from the others (LUAD and COAD). LUAD and COAD have the highest overlap, although LUAD appears to have a slightly lower PC2 and PC1 compared to COAD. 
+
+## 2.3: Distribution of one feature
+```{r}
+library(ggplot2)
+variable_gene_by_cancer <- ggplot(data, aes(x = cancer_class, y = gene_9176)) + 
+  geom_boxplot() + 
+  labs(title = "Gene 9176 Distribution by Cancer Class", x = "Cancer Class", y = "Gene 9176 Expression Level") +
+  theme_minimal()
+ggsave(filename = "figures/variable_gene_by_cancer.pdf", plot = variable_gene_by_cancer, width = 12, height = 10, dpi = 300, units = "cm")
+
+variable_gene_by_cancer
+```
+
+Looking at the bar_plot, LUAD and KIRC appear to have very similar expression levels, which is different that what was seen in the pca_cancer_types plot
