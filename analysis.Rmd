@@ -8,7 +8,6 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
-#connected to github with the help of AI
 ```
 
 # Part 1: Data import, dimensions, and summaries 
@@ -30,7 +29,7 @@ Both data and labels have the same length, no duplicates (since length = N.uniqu
 
 ## Are rows in matching order?
 ```{r}
-identical_test <- sampleID_comparison$data == sampleID_comparison$data #compares each row, returns TRUE if a given row is identical
+identical_test <- sampleID_comparison$data == sampleID_comparison$labels #compares each row, returns TRUE if a given row is identical
 grep("FALSE", identical_test) #returns integer(0) so no rows are FALSE
 ```
 Yes, they are!
@@ -71,7 +70,7 @@ write.csv(cancer_sample_counts, file = "results/cancer_sample_counts.csv")
 ## 2.1 Scatter plot of two variable features
 ```{r}
 library(ggplot2)
-gene_variance <- apply(data[,-1], 2, var) #finds variance in each column (got idea using AI; applying to all columns except for the sample ID column X, and looks for column variance)
+gene_variance <- apply(data[,-1], 2, var) #finds variance in each column
 head(sort(gene_variance, decreasing = TRUE)) #genes 9176 (44.76%) and 9175 (36.36%) have the highest variance
 
 cancer_class <- labels$Class
@@ -93,7 +92,7 @@ Looking at the plot, PRAD forms a distinct cluster away from the other 4 cancer 
 ```{r}
 top50_var <- head(sort(gene_variance, decreasing = TRUE), 50) #here, top50_var is "Named num" when I want a dataframe with the gene names as one column and the variance in another column
 
-top50_df <- data.frame(geneID = names(top50_var), variance = as.numeric(top50_var)) #used AI to help where the first column pulls the names from top50_var and the second pulls the numeric component of top50_var
+top50_df <- data.frame(geneID = names(top50_var), variance = as.numeric(top50_var)) #first column pulls the names from top50_var and the second pulls the numeric component of top50_var
 
 data_var <- data.frame(sampleID = data$X)
 for (i in top50_df$geneID) {
@@ -142,3 +141,86 @@ variable_gene_by_cancer
 ```
 
 Looking at the bar_plot, LUAD and KIRC appear to have very similar expression levels, which is different that what was seen in the pca_cancer_types plot
+
+
+# Part 3: Functions, conditionals, loops, filtering, and grouping
+
+## 3.1: Write and test a function
+```{r}
+expression_category <- function(x) {
+  if (!is.numeric(x)) stop(paste("NA_character: input is not numeric"))
+  else if (!length(x) == 1) stop(paste("input must scalar"))
+  else if (!is.finite(x)) stop(paste("input must be finite"))
+  else if (x >= 10) return("high") 
+  else if (x >= 5) return("medium") 
+  else if (x >= 0) return("low")
+  else if (x < 0) stop(paste("input cannot be negative"))
+}
+
+expression_category(0) #returns low
+expression_category(4.99) #returns low
+expression_category(5) #returns medium
+expression_category(9.99) #returns medium
+expression_category(10) #returns high
+expression_category(20) #returns high
+expression_category("NA_real") #returns NA_character: input is not numeric
+expression_category(-1) #returns input cannot be negative
+expression_category(Inf) #returns input must be finite
+expression_category("five") #returns NA_character: input is not numeric
+x <- c(1,2)
+expression_category(x) #returns an error
+```
+
+## 3.2: Apply the function and filter samples
+```{r}
+#Gene 9176 has the highest variance
+part3.2 <- data.frame(X = data$X, gene_9176 = data$gene_9176)
+expression_category_column <- part3.2$gene_9176
+output <- 0
+for (i in expression_category_column) {
+  variance <- expression_category(i)
+  output <- c(output, variance)
+}
+head(output) #classifies all samples but now need to combine this vector with the data frame and remove the 0
+length(output) #returns 802
+output <- output[-1]
+head(output)
+
+part3.2_classified <- data.frame(X = data$X, gene_9176 = data$gene_9176, expression_category = output, cancer_type = labels$Class)
+head(part3.2_classified) #results added
+
+library(dplyr)
+high_expression_samples <- part3.2_classified %>%
+  filter(expression_category == "high") %>%
+  select(X, expression_category, gene_9176, cancer_type)
+head(high_expression_samples)
+
+#I want to rename the X
+high_expression_samples <- high_expression_samples %>%
+  rename("SampleID" = X) 
+write.csv(high_expression_samples, file = "results/high_expression_samples.csv") #saving the file
+```
+
+## 3.3: Group and summarize
+```{r}
+category_types <- distinct(part3.2_classified, expression_category)
+high_count <- high_expression_samples %>% count(cancer_type) #3 occurrences of BRCA and 136 of PRAD for high
+
+low <- part3.2_classified %>%
+  filter(expression_category == "low") %>%
+  select(X, expression_category, gene_9176, cancer_type)
+head(low) #grouped all low expression levels together
+low_count <- low %>% count(cancer_type) #283 occurrences of BRCA, 67 of COAD, 143 of KIRC, and 140 of LUAD
+
+medium <- part3.2_classified %>%
+  filter(expression_category == "medium") %>%
+  select(X, expression_category, gene_9176, cancer_type)
+head(medium) #grouped all low expression levels together
+medium_count <- medium %>% count(cancer_type) #14 occurrences of BRCA, 11 or COAD, 3 or KIRC, and 1 of LUAD
+
+expression_category_counts <- data.frame(cancer = c("BRCA", "COAD", "KIRC", "LUAD", "PRAD"), high_exp = c(3, 0, 0, 0, 136), med_exp = c(14, 11, 3, 1, 0), low_exp = c(283, 67, 143, 140, 0)) #creates table
+
+write.csv(expression_category_counts, file = "results/expression_category_counts.csv") #saving the file
+```
+
+For high expression, there are 3 occurrences of BRCA and 136 of PRAD only. For medium expression, there are 14 occurrences of BRCA, 11 or COAD, 3 or KIRC, 1 of LUAD, and 0 of PRAD. Lastly, for low expression, there are 283 occurrences of BRCA, 67 of COAD, 143 of KIRC, 140 of LUAD, and 0 of PRAD. These cutoffs are just programming rules since this is all based upon one dataset. For the rules to be considered biological or clinically validated, more data and additional experiments would need to be considered. 
