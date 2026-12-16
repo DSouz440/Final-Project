@@ -7,7 +7,7 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, cache = TRUE) #cache = TRUE makes sure every chunk has its output saved
+knitr::opts_chunk$set(echo = TRUE, cache = TRUE) # cache = TRUE makes sure every chunk has its output saved
 ```
 
 # Part 1: Data import, dimensions, and summaries 
@@ -25,23 +25,23 @@ labels_sampleIDs <- labels$X # extract sample IDs from labels
 sampleID_comparison <- data.frame(data = data_sampleIDs, labels = labels_sampleIDs)
 summary(sampleID_comparison) # returns Length= 801, N.unique= 801, and N.blank = 0 for both
 ```
-Both data and labels have the same length, no duplicates (since length = N.unique), and all sample IDs are present since N.blank = 0
+Both data and labels have the same length, no duplicates (since length is the same as N.unique), and all sample IDs are present since N.blank = 0
 
 ## Are rows in matching order?
 ```{r}
 identical_test <- sampleID_comparison$data == sampleID_comparison$labels # compares each row, returns TRUE if a given row is identical
-grep("FALSE", identical_test) # returns integer(0) so no rows are FALSE
+grep("FALSE", identical_test) # returns integer(0) so no rows have FALSE in them.
 ```
-Yes, they are!
+Yes, they are since there are not any FALSEs present within the identical_test data frame. 
 
 ## Data information
 ```{r}
-dim(data) # returns 801 and 20523
+dim(data) # returns 801 rows and 20523 columns 
 library(dplyr)
 cancer_types <- distinct(labels, Class)
 cancer_types # there are 5 different cancer types: PRAD, LUAD, BRCA, KIRC, COAD
 ```
-There are 801 sample IDs and 20532 expression features. The five different cancer types PRAD, LUAD, BRCA, KIRC, COAD
+There are 801 samples and 20532 expression features. The five different cancer types are PRAD, LUAD, BRCA, KIRC, COAD.
 
 ## Looking for any missing expression values or labels & confirming expression measurements are numeric
 ```{r}
@@ -74,26 +74,33 @@ gene_variance <- apply(data[,-1], 2, var) # finds variance in each column
 head(sort(gene_variance, decreasing = TRUE)) # genes 9176 (44.76%) and 9175 (36.36%) have the highest variance
 
 cancer_class <- labels$Class
-updated_data <- cbind(data, cancer_class)
+updated_data <- cbind(data, cancer_class) #adds cancer class to the data data set
 
+# Plotting
 top_two_variable_genes <- ggplot(updated_data, aes(x = gene_9176, y = gene_9175, color = cancer_class)) + 
   geom_point() + 
   labs(title = "Highest Gene Variance", x = "Gene 9176 (highest variance)", y = "Gene 9175 (second highest variance)") + 
   theme_minimal()
+top_two_variable_genes
+
+# Saving figure
 dir.create("figures")
 ggsave(filename = "figures/top_two_variable_genes.pdf", plot = top_two_variable_genes, width = 12, height = 10, dpi = 300, units = "cm")
-
-top_two_variable_genes
 ```
 
-Looking at the plot, PRAD forms a distinct cluster away from the other 4 cancer types. These four types show much less variance and have high overlap. 
+Looking at the plot, PRAD forms a distinct cluster away from the other 4 cancer types. These other four cancer types show much less variance and have higher overlap than PRAD. 
 
 ##2.2: Two-dimensional PCA plot
 ```{r}
-top50_var <- head(sort(gene_variance, decreasing = TRUE), 50) # Here, top50_var is "Named num" when I want a dataframe with the gene names as one column and the variance in another column
+# Top 50 most variable genes
+top50_var <- head(sort(gene_variance, decreasing = TRUE), 50)
+str(top50_var) # Here, top50_var  is classified as "Named num" when I want a data frame with the gene names as one column and the variance in another column
 
+# Fixing top50_var data frame
 top50_df <- data.frame(geneID = names(top50_var), variance = as.numeric(top50_var)) # First column pulls the names from top50_var and the second pulls the numeric component of top50_var
+head(top50_df)
 
+# Creating a data set with just the top 50 most variable genes
 data_var <- data.frame(sampleID = data$X)
 for (i in top50_df$geneID) {
   i <- data[[i]]
@@ -107,12 +114,14 @@ head(data_var) # Fixes names
 # PCA analysis
 pca <- prcomp(data_var[,-1], center = TRUE, scale. = TRUE) # Created PCA
 
-pca_df <- as.data.frame(pca$x)
-pca_df$cancerclass <- labels[rownames(pca_df), "Class"]
+pca_df <- as.data.frame(pca$x) #turning into a data frame
+pca_df$cancerclass <- labels[rownames(pca_df), "Class"] #adding proper labeling
+head(pca_df)
+
 var_exp <- 100 * pca$sdev^2 / sum(pca$sdev^2) 
 head(var_exp) # % variance
 
-# Plot PCA
+# Ploting PCA
 pca_cancer_types <- ggplot(pca_df, aes(PC1, PC2, color = cancerclass)) +
   geom_point(size = 2, alpha = 0.8) +
   labs(title = "PCA for Cancer Types",
@@ -121,12 +130,12 @@ pca_cancer_types <- ggplot(pca_df, aes(PC1, PC2, color = cancerclass)) +
     color = "Cancer Type"
   ) +
   theme_minimal()
-ggsave(filename = "figures/pca_cancer_types.pdf", plot = pca_cancer_types, width = 12, height = 10, dpi = 300, units = "cm")
-
 pca_cancer_types
+
+ggsave(filename = "figures/pca_cancer_types.pdf", plot = pca_cancer_types, width = 12, height = 10, dpi = 300, units = "cm")
 ```
 
-PC1 and 2 capture the largest two variances within the top 50 most variable genes from the data dataset. PC1 is the highest variance while PC2 is the second highest. PRAD appears most separated out of the 5 cancer types, with hich PC2 and low PC1. BRCA and KIRC are also mostly separate from the others (LUAD and COAD). LUAD and COAD have the highest overlap, although LUAD appears to have a slightly lower PC2 and PC1 compared to COAD. 
+PC1 and PC2 capture the largest two variances within the top 50 most variable genes from the data dataset. PC1 is the highest variance while PC2 is the second highest. PRAD appears most separated out of the 5 cancer types, with high PC2 and low PC1. BRCA and KIRC are also mostly separate from the other cancer classes (LUAD and COAD). LUAD and COAD have the highest overlap, although LUAD appears to have a slightly lower PC2 and PC1 compared to COAD. 
 
 ## 2.3: Distribution of one feature
 ```{r}
@@ -135,12 +144,12 @@ variable_gene_by_cancer <- ggplot(data, aes(x = cancer_class, y = gene_9176)) +
   geom_boxplot() + 
   labs(title = "Gene 9176 Distribution by Cancer Class", x = "Cancer Class", y = "Gene 9176 Expression Level") +
   theme_minimal()
-ggsave(filename = "figures/variable_gene_by_cancer.pdf", plot = variable_gene_by_cancer, width = 12, height = 10, dpi = 300, units = "cm")
-
 variable_gene_by_cancer
+
+ggsave(filename = "figures/variable_gene_by_cancer.pdf", plot = variable_gene_by_cancer, width = 12, height = 10, dpi = 300, units = "cm")
 ```
 
-Looking at the bar_plot, LUAD and KIRC appear to have very similar expression levels, which is different that what was seen in the pca_cancer_types plot
+Looking at the bar_plot, LUAD and KIRC appear to have very similar expression levels, which is different that what was seen in the pca_cancer_types plot.
 
 
 # Part 3: Functions, conditionals, loops, filtering, and grouping
@@ -175,20 +184,25 @@ expression_category(x) # returns an error
 ```{r}
 # Gene 9176 has the highest variance
 part3.2 <- data.frame(X = data$X, gene_9176 = data$gene_9176)
+head(part3.2) #shows gene_9176 values for all samples
+
+# Creating expression_category_column
 expression_category_column <- part3.2$gene_9176
 output <- 0
 for (i in expression_category_column) {
   variance <- expression_category(i)
   output <- c(output, variance)
 }
+length(output) # returns 802 
 head(output) # classifies all samples but now need to combine this vector with the data frame and remove the 0
-length(output) # returns 802
+
 output <- output[-1]
-head(output)
+head(output) # fixed!
 
 part3.2_classified <- data.frame(X = data$X, gene_9176 = data$gene_9176, expression_category = output, cancer_type = labels$Class)
-head(part3.2_classified) # results added
+head(part3.2_classified) # results added to data frame
 
+# Pulling just columns of interest from data frame
 library(dplyr)
 high_expression_samples <- part3.2_classified %>%
   filter(expression_category == "high") %>%
@@ -198,13 +212,18 @@ head(high_expression_samples)
 # I want to rename the X
 high_expression_samples <- high_expression_samples %>%
   rename("SampleID" = X) 
+head(high_expression_samples)
+
 write.csv(high_expression_samples, file = "results/high_expression_samples.csv") # saving the file
 ```
 
 ## 3.3: Group and summarize
 ```{r}
 category_types <- distinct(part3.2_classified, expression_category)
-high_count <- high_expression_samples %>% count(cancer_type) # 3 occurrences of BRCA and 136 of PRAD for high
+head(category_types) # pulls the three categories
+
+high_count <- high_expression_samples %>% count(cancer_type)
+head(high_count) # 3 occurrences of BRCA and 136 of PRAD for high
 
 low <- part3.2_classified %>%
   filter(expression_category == "low") %>%
@@ -218,7 +237,9 @@ medium <- part3.2_classified %>%
 head(medium) # Grouped all low expression levels together
 medium_count <- medium %>% count(cancer_type) # 14 occurrences of BRCA, 11 or COAD, 3 or KIRC, and 1 of LUAD
 
+# Combing into a table
 expression_category_counts <- data.frame(cancer = c("BRCA", "COAD", "KIRC", "LUAD", "PRAD"), high_exp = c(3, 0, 0, 0, 136), med_exp = c(14, 11, 3, 1, 0), low_exp = c(283, 67, 143, 140, 0)) # creates table
+head(expression_category_counts)
 
 write.csv(expression_category_counts, file = "results/expression_category_counts.csv") # saving the file
 ```
@@ -258,7 +279,7 @@ labels[labels$X %in% test_data$X,] %>%
 
 ## 4.2: k-NN with raw and filtered features
 
-Beginning with the analysis using the raw data 
+Beginning with the standardization for the raw data 
 ```{r}
 # Calculate scaling means & sds from training data for raw
 train_means <- colMeans(train_data[,-1]) # Shows mean for each gene from training dataset (gives center for scaling)
@@ -274,22 +295,19 @@ train_raw <- scale(
   train_data[, raw_features],
   center = train_means[raw_features],
   scale = train_sds[raw_features])
-head(train_raw)
 
 # Standardize test data using training statistics for raw --> this is where I would start for filtered!
 test_raw <- scale(test_data[, raw_features],
                   center = train_means[raw_features],
                   scale = train_sds[raw_features])
-head(test_raw)
 
 # Standardize training data using training statistics for raw
 train_raw <- scale(train_data[, raw_features], 
                    center = train_means[raw_features], 
                    scale = train_sds[raw_features])
-head(train_raw)
 ```
 
-Now the analysis using the filtered data
+Now the standardization for the filtered data
 ```{r}
 # Getting top genes
 train_vars <- apply(train_data[,-1], 2, var)
@@ -302,19 +320,16 @@ train_filtered <- scale(
   train_data[, filtered_features],
   center = train_means[filtered_features],
   scale = train_sds[filtered_features])
-head(train_filtered)
 
 # Standardize test data using training statistics for filtered
 test_filtered <- scale(test_data[, filtered_features],
                   center = train_means[filtered_features],
                   scale = train_sds[filtered_features])
-head(test_filtered)
 
 # Standardize training data using training statistics for filtered
 train_filtered <- scale(train_data[, filtered_features], 
                    center = train_means[filtered_features], 
                    scale = train_sds[filtered_features])
-head(train_filtered)
 ```
 
 Analysis
@@ -338,10 +353,10 @@ head(pred_filtered)
 
 # Calculate accuracy
 accuracy_raw <- mean(pred_raw == test_labels) #shows raw accuracy
-accuracy_raw # 0.987
+accuracy_raw # is 0.987
 
 accuracy_filtered <- mean(pred_filtered == test_labels) #shows filtered accuracy
-accuracy_filtered # 1
+accuracy_filtered # is 1
 
 # Evaluating both
 metrics_raw <- data.frame(
@@ -376,30 +391,33 @@ confusion_matrix_filtered
 # Making raw vs filtered confusion table
 df_raw <- as.data.frame(confusion_matrix_raw)
 df_raw$Model <- "Raw"
-df_raw #table for raw
+head(df_raw) #table for raw
 
 df_filtered <- as.data.frame(confusion_matrix_filtered)
 df_filtered$Model <- "Filtered"
-df_filtered #table for filtered
+head(df_filtered) #table for filtered
 
 confusion_matrix <- rbind(df_raw, df_filtered) #combining 
-write.csv(confusion_matrix, file = "results/knn_raw_vs_filtered_confusion.csv") #saving file
 confusion_matrix
+
+write.csv(confusion_matrix, file = "results/knn_raw_vs_filtered_confusion.csv") #saving file
 ```
 
-The raw and filtered models must use the same split because there is an uneven proportion of the five different cancer types accross all the samples. Using the same split helps to avoid bias as the proportion is preserved. 
+The raw and filtered models must use the same split because there is an uneven proportion of the five different cancer types across all the samples. Using the same split helps to avoid bias as this proportion is preserved. 
 
-One limitation of this single train/test evaluation is the risk of overfitting the data. 
+One limitation of this single train/test evaluation is the risk of overfitting the data. As the accuracy was 1 with the filtered data, this may indicate overfitting. Overfitting occurs when the machine learning model becomes too used to the training dataset and cannot accurately predict for additional data sets (Montesinos et al. 2022). 
 
 ## 4.3: Visualize and Interpret the kNN clusters
 ```{r}
 # Using the PC1 and 2 for test samples
 plot_df <- pca_df[rownames(test_data), c("PC1", "PC2")]
+head(plot_df)
 
 # Adding the actual and predicted (raw and filtered) cancer classes
 plot_df$Actual <- test_labels
 plot_df$Raw <- pred_raw
 plot_df$Filtered <- pred_filtered
+head(plot_df)
 
 # Combining into a single plotting data frame
 combined_df <- rbind(
@@ -407,18 +425,19 @@ combined_df <- rbind(
     plot_df[, c("PC1", "PC2")],
     CancerClass = plot_df$Actual,
     Model = "Known Cancer Type"
-  ),
+  ), #this is the actual 
   data.frame(
     plot_df[, c("PC1", "PC2")],
     CancerClass = plot_df$Raw,
     Model = "Raw Features"
-  ), 
+  ), # this is the predicted with the raw data 
   data.frame(
     plot_df[, c("PC1", "PC2")], 
     CancerClass = plot_df$Filtered, 
     Model = "Filtered Features"
-  )
+  ) # this is the predicted with the filtered data
 )
+head(combined_df)
 
 # Set panel order
 combined_df$Model <- factor(
