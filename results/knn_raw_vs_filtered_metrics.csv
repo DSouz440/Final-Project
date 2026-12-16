@@ -1,0 +1,3 @@
+"","Model","n_train","n_test","n_features","k","accuracy"
+"1","Raw",563,238,20254,5,0.987394957983193
+"2","Filtered",563,238,50,5,1
