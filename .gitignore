@@ -3,5 +3,5 @@
 .RData
 .Ruserdata
 
-#ignore the folder
-data/
+#ignore the data dataset
+data/data.csv
