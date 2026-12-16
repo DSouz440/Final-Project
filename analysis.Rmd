@@ -7,7 +7,7 @@ output:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, cache = TRUE) # cache = TRUE makes sure every chunk has its output saved
+knitr::opts_chunk$set(echo = TRUE)
 ```
 
 # Part 1: Data import, dimensions, and summaries 
@@ -165,7 +165,10 @@ expression_category <- function(x) {
   else if (x >= 0) return("low")
   else if (x < 0) stop(paste("input cannot be negative"))
 }
+```
 
+```{r echo=TRUE, eval=FALSE}
+# Checking function
 expression_category(0) # returns low
 expression_category(4.99) # returns low
 expression_category(5) # returns medium
